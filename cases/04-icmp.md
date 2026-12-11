@@ -1,73 +1,46 @@
-# Case 4: ICMP – Testing Network Connectivity with Ping
+# Case 4: ICMP echo diagnostics
 
-## Symptom
+## Objective
 
-When a computer cannot access a network device or server, the administrator needs a simple way to test connectivity.
+Use an ICMP echo test and a focused packet capture to determine whether the local PC receives an echo reply from its default gateway. A successful ping proves only that this IP path and ICMP exchange worked at the time of the test; it does not prove that DNS, TCP services, or internet access are healthy.
 
-ICMP (Internet Control Message Protocol) is used by the ping command to check whether another device is reachable over an IP network.
+## Environment and reproduction
 
-## Setup
-
-- Windows 11 PC connected to Wi-Fi.
-- Command Prompt used to test connectivity.
-- Wireshark used to capture ICMP packets.
-- Destination: 192.168.1.1 (default gateway).
-
-Command executed:
-
-```cmd
-ping 192.168.1.1
-```
-
-## Useful display filters
-
-```wireshark
-icmp && ip.addr == 192.168.1.1
-```
-
-This limits the view to ICMP traffic involving the default gateway used in the test.
-
-## Capture
+- Host: Windows 11 PC on Wi-Fi.
+- Destination: default gateway, 192.168.1.1.
+- Command: \`ping 192.168.1.1\`.
+- Wireshark display filter: \`icmp && ip.addr == 192.168.1.1\`.
 
 ![ICMP Ping Capture](../screenshots/icmp-ping.png)
 
-## The exchange
+## Protocol evidence
 
-| Packet | Meaning |
+| Observed packet | Interpretation |
 |---|---|
-| ICMP Echo Request | The PC sends a request to the destination. |
-| ICMP Echo Reply | The destination responds to confirm connectivity. |
+| ICMP Echo Request | The PC sends an echo probe to the gateway. |
+| ICMP Echo Reply | The gateway returns a matching reply. |
+| ICMP Destination Unreachable | A device reports that the destination or route cannot be reached. |
 
-## Observations
+The capture documents Echo Requests and Echo Replies for the test. Record the actual packet count and round-trip times from a fresh run rather than assuming they are constant.
 
-- Echo Request packets were sent from the PC to the gateway.
-- Echo Reply packets were received from the gateway.
-- The response time indicates the time required for a reply.
-- Successful replies indicate that the gateway is reachable through IP.
+## Interpretation and limits
 
-## Diagnosis: What you see and what it means
+- Echo replies confirm gateway reachability using ICMP at the time of capture.
+- Missing replies do not, by themselves, prove the gateway is down; ICMP may be filtered or rate-limited.
+- High round-trip time or loss should be compared with repeated tests and another destination before attributing the cause to Wi-Fi, congestion, or the gateway.
+- A successful gateway ping does not test DNS resolution or application-layer service availability.
 
-| What you see | Likely meaning |
-|---|---|
-| Echo Request and Echo Reply | Successful connectivity |
-| Echo Request without a reply | Destination unreachable or ICMP blocked |
-| Destination unreachable | A routing or network connectivity problem |
-| High response time | Possible congestion or network latency |
-| Packet loss | Possible unstable connectivity |
+## Next diagnostic actions
 
-## Fix checklist
+1. Run \`ipconfig /all\` and confirm the active interface, address, mask, and default gateway.
+2. Repeat the ping with a recorded packet count and compare sent, received, and lost packets.
+3. Test a known external IP separately, then test a hostname to isolate routing from DNS.
+4. If only one destination fails, inspect its local firewall and ICMP policy before changing network configuration.
 
-1. Check the network connection using `ipconfig`.
-2. Verify the default gateway.
-3. Test the gateway using `ping 192.168.1.1`.
-4. Check the network cable, Wi-Fi and switch connection.
-5. Investigate packet loss and high latency.
-6. Check firewall rules if ICMP traffic is blocked.
+## Evidence status
 
-## Conclusion
+The existing screenshot and notes document the original lab observation. Re-run the commands before adding new timing, loss, or resolution claims.
 
-ICMP is a useful troubleshooting protocol for testing basic IP connectivity. Wireshark allows administrators to observe Echo Requests and Echo Replies and identify possible network communication problems.
+## Privacy
 
-## Privacy note
-
-The screenshot should not expose personal information, public IP addresses or MAC addresses.
+Review screenshots for public IP addresses, hostnames, MAC addresses, and unrelated traffic before publishing.
