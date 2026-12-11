@@ -1,87 +1,59 @@
-# Case 6: Troubleshooting a Failed TCP Connection
+# Case 6: TCP connection actively refused
 
-## Symptom
+## Objective
 
-A client computer attempts to connect to a network device using TCP, but the connection fails.
+Distinguish an actively rejected TCP connection from a silent timeout by examining the response to a connection attempt on TCP port 81.
 
-In this case, the PC attempted to connect to TCP port 81 on the default gateway (192.168.1.1).
+## Environment and reproduction
 
-The connection was refused.
+- Host: Windows 11 PC on Wi-Fi.
+- Destination: 192.168.1.1, TCP port 81.
+- Command: \`curl --connect-timeout 10 http://192.168.1.1:81\`.
+- Wireshark display filter: \`tcp.port == 81\`.
 
-## Setup
-
-- Windows 11 PC connected to Wi-Fi.
-- Wireshark used to capture TCP traffic.
-- Destination IP: 192.168.1.1.
-- Destination TCP port: 81.
-- Display filter: `tcp.port == 81`.
-
-Command executed:
-
-```cmd
-curl --connect-timeout 10 http://192.168.1.1:81
-```
-
-Result:
-
-```text
-curl: (7) Failed to connect to 192.168.1.1:81
-Could not connect to server
-```
-
-## Capture
+The original curl output reported that it could not connect to the server.
 
 ![Failed TCP Connection](../screenshots/failed-tcp.png)
 
-## Packet Analysis
+## Packet observations
 
-The capture shows the following exchange:
-
-| Packet | TCP Flag | Meaning |
+| Original frame(s) | Flags | Meaning |
 |---|---|---|
-| 944 | SYN | The client requests a connection to port 81. |
-| 946 | RST, ACK | The destination immediately resets the connection. |
-| 949, 953, 957, 962 | SYN | The client makes additional connection attempts. |
-| 950, 954, 958, 963 | RST, ACK | The destination continues rejecting the attempts. |
+| 944 | SYN | Client requests a TCP connection to port 81. |
+| 946 | RST, ACK | Destination actively resets the connection attempt. |
+| 949, 953, 957, 962 | SYN | Client makes additional connection attempts. |
+| 950, 954, 958, 963 | RST, ACK | Destination continues to reset those attempts. |
 
-## Observations
+Frame numbers and ports are capture-specific and should not be reused as universal examples.
 
-- The client IP address is 192.168.1.103.
-- The destination IP address is 192.168.1.1.
-- The client uses TCP port 57210.
-- The destination port is 81.
-- The destination responded with RST, ACK packets, indicating an active connection reset. This is consistent with a closed port or a firewall configured to reject the connection. The packet capture alone cannot distinguish between these causes.
-- The connection is refused rather than established.
-- The repeated SYN and RST, ACK exchanges confirm that the connection cannot be established.
+## Interpretation
 
-## Diagnosis: What You See and What It Means
+The observed RST, ACK responses indicate an active TCP reset. This behavior is consistent with a closed or non-listening port, or a firewall/device configured to reject the connection. The packet capture alone cannot distinguish those causes.
 
-| What you see | Likely meaning |
-|---|---|
-| SYN followed by RST, ACK | Connection actively refused or reset |
-| Repeated SYN without response | Possible firewall filtering or unreachable destination |
-| SYN, SYN-ACK, ACK | Successful TCP connection |
-| Destination unreachable | Routing or network connectivity problem |
-| Connection timeout | No successful response within the timeout period |
+This differs from a silent timeout, where the client retransmits SYN packets but no response is observed before the timeout.
 
-## Fix Checklist
+## Diagnostic comparison
 
-1. Verify the destination IP address.
-2. Check whether the destination service is running.
-3. Confirm that the service listens on the expected TCP port.
-4. Check firewall rules that may reject incoming connections.
-5. Test another known open port.
-6. Use Wireshark to inspect SYN, ACK and RST packets.
-7. Verify that the router or destination device is reachable.
+| Capture behavior | What it supports | What it does not prove |
+|---|---|---|
+| SYN followed by RST, ACK | Active rejection/reset | Whether the port is closed or a firewall rejected it |
+| Repeated SYN with no response | No response observed | Whether the cause is filtering, loss, routing, or an offline host |
+| SYN, SYN-ACK, ACK | TCP handshake completed | Application or TLS success |
 
-## Conclusion
+## Next diagnostic actions
 
-Wireshark helped identify why the TCP connection failed.
+1. Confirm the destination IP and port are correct.
+2. Check on the destination device whether a service is listening on TCP port 81.
+3. Review the destination firewall policy and any intermediate network security device.
+4. Test a known listening port on the same destination as a comparison.
+5. Correlate the packet trace with the destination service and firewall logs, if authorized and available.
 
-The destination responded with RST, ACK packets, indicating an active connection reset. This is consistent with a closed port or a firewall configured to reject the connection. The packet capture alone cannot distinguish between these causes.
+Do not disable firewall rules simply to make the test pass; identify the intended service and access policy first.
 
-This demonstrates how packet analysis can distinguish an actively rejected TCP connection from a connection timeout.
+## Evidence status
 
-## Privacy Note
+The packet sequence and endpoint values above describe the existing capture. Re-run the test before recording new frame numbers or claiming that a specific service or firewall rule caused the reset.
 
-The capture was filtered to TCP port 81. MAC addresses and packet detail panels should not be exposed in the published screenshot.
+## Privacy
+
+Publish only the relevant filtered traffic. Sanitize addresses, hostnames, MAC addresses, and unrelated packet details.
