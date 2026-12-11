@@ -51,6 +51,10 @@ tcp.port == 81
 
 For a specific investigation, use the more focused filter documented in that case. Stream numbers and transaction IDs are capture-specific and should not be copied into a different capture.
 
+## Consistent case-report standard
+
+Each investigation should identify the symptom, capture environment, reproduction steps, display filter, packet-level observations, interpretation, confidence level, and next diagnostic action. Use the [case report template](CASE-REPORT-TEMPLATE.md) when adding an investigation. Keep packet facts separate from hypotheses and redact identifying addresses, MAC addresses, hostnames, and other private data before publishing captures.
+
 ## Tools and skills
 
 - **Wireshark:** packet capture, display filters, stream inspection and protocol dissection.
