@@ -1,64 +1,76 @@
-# Case 1: DHCP, how a PC gets its IP address
+# Case 1: DHCP — how a PC obtains an IPv4 lease
 
-## Symptom
+## Objective
 
-A PC that has just joined a network (or renewed its connection) must get an IP address before it can do anything else. When DHCP fails, the PC ends up with no address or a `169.254.x.x` address and no internet. I captured a normal exchange to document what a healthy one looks like.
+Document a normal DHCPv4 DORA exchange (Discover, Offer, Request, ACK) and identify which stage to inspect when a client does not obtain the expected lease. This capture is a healthy reference exchange, not a reproduction of a DHCP outage.
 
-## Setup
+## Environment and reproduction
 
-- Capture on the Wi-Fi interface of a Windows 11 PC, filter `dhcp`
-- Triggered with `ipconfig /release`, then `ipconfig /renew`
-- Network: home router at 192.168.1.1 acting as the DHCP server
+- Client: Windows 11 PC on Wi-Fi.
+- DHCP server/default gateway: home router at 192.168.1.1.
+- Commands: `ipconfig /release`, then `ipconfig /renew`.
+- Wireshark display filter: `dhcp`.
+- Transaction filter: `dhcp.id == 0x5c402813`.
 
-## Capture
+## Capture evidence
 
 ![DHCP packets](../screenshots/dhcp-packets.png)
 
-| Packet | Sender | What it does |
+| DORA stage | Observed sender | Interpretation |
 |---|---|---|
-| Discover | PC (broadcast, 0.0.0.0) | "Is there a DHCP server? I need an address." |
-| Offer | Router 192.168.1.1 | Proposes an address and settings |
-| Request | PC (broadcast) | "I accept this offer." |
-| ACK | Router 192.168.1.1 | Confirms the lease |
+| Discover | Client broadcast from 0.0.0.0 | Client searches for a DHCP server. |
+| Offer | Router 192.168.1.1 | Server proposes an address and configuration. |
+| Request | Client broadcast | Client requests the offered lease. |
+| ACK | Router 192.168.1.1 | Server confirms the lease. |
 
-All four packets share one Transaction ID (`0x5c402813`), which is how I isolated the exchange with the filter `dhcp.id == 0x5c402813`.
+All four packets share transaction ID 0x5c402813 in the saved capture. The transaction ID and frame values are capture-specific.
 
-## What the Offer contains
+## Offer details
 
 ![DHCP Offer details](../screenshots/dhcp-offer-details.png)
 
-| Field | Value |
+| Option | Value in the saved capture |
 |---|---|
 | Offered address | 192.168.1.103 |
 | Subnet mask | 255.255.255.0 |
-| Router (default gateway) | 192.168.1.1 |
+| Router | 192.168.1.1 |
 | DNS server | 192.168.1.1 |
-| Lease time | 1 day (86400 s) |
-| Broadcast flag | Set, because the PC has no address yet |
+| Lease time | 86400 seconds (1 day) |
+| Broadcast flag | Set |
 
 ## Observations
 
-- Discover to Offer took about 0.3 s. The ACK arrived about 3.5 s after the Discover.
-- The PC sent its Request twice (about 3 s apart) before the ACK arrived. I did not find the cause in the capture; the Wi-Fi was reconnecting after the release, so a short delay is plausible but not proven.
-- A few seconds later the PC renewed the lease with a unicast Request to the router, which answered with an ACK. Renewal does not repeat the Discover and Offer steps.
+- Discover-to-Offer was approximately 0.3 seconds; the ACK arrived approximately 3.5 seconds after Discover in this capture.
+- The client transmitted Request more than once before the ACK. The capture does not establish why. Wi-Fi reconnection after the release is a possible explanation, not a confirmed cause.
+- A later unicast Request/ACK pair shows renewal behavior. A normal renewal does not necessarily repeat the initial four-message DORA sequence.
 
-## Diagnosis: what a missing packet means
+These timings and packet counts describe this saved trace only; record fresh values from a new capture.
 
-| What you see | Likely meaning |
-|---|---|
-| Discover, no Offer | No DHCP server reachable (cable or Wi-Fi problem, DHCP service off, wrong VLAN) |
-| Offer, no Request | The PC rejected or never received the offer |
-| Request, no ACK | The server refused the request or did not answer (address conflict, pool exhausted) |
-| Offer from an unexpected IP | A second, unauthorized DHCP server on the network (rogue DHCP) |
+## Diagnostic decision table
 
-## Fix checklist
+| Evidence | What it suggests | What to verify next |
+|---|---|---|
+| Discover with no Offer | No Offer was observed by this client | Capture point, VLAN/relay, DHCP service, scope availability, and filtering |
+| Offer with no Request | Client did not visibly proceed with that offer | Whether the Offer reached the client and whether another server/offer was selected |
+| Request with no ACK | Lease was not visibly acknowledged | Server logs, requested address, scope, relay, and address-conflict handling |
+| Offers from unexpected servers | Possible unintended DHCP server | Identify server MAC/IP and confirm whether it is authorized |
+| Client has 169.254.0.0/16 address | Windows has an IPv4 link-local address | Confirm DHCP exchange and local network configuration; this alone does not identify the cause |
 
-1. Check the physical link (cable, Wi-Fi signal) and the switch or access point port.
-2. Confirm the DHCP service is running on the router or server, and that the pool has free addresses.
-3. Run `ipconfig /release`, then `ipconfig /renew`, and re-check with `ipconfig /all`.
-4. If the address is `169.254.x.x`, Windows gave up on DHCP: repeat from step 1.
-5. In a VLAN network, make sure the VLAN has a DHCP pool or a DHCP relay.
+A missing packet in one capture does not prove that a cable, server, or VLAN is faulty. Capture placement, packet loss, filtering, and timing can affect what is observed.
 
-## Privacy note
+## Troubleshooting workflow
 
-MAC addresses are blurred in the screenshots. Only private (RFC 1918) addresses are shown.
+1. Confirm the active interface and link state.
+2. Run `ipconfig /all` and record the address, mask, gateway, and DHCP server.
+3. Capture a fresh renewal and follow the transaction ID through DORA.
+4. Check the DHCP scope and service on the authorized server.
+5. In a VLAN environment, verify the client VLAN and DHCP relay/helper configuration.
+6. Avoid changing scope or relay settings until the missing stage has been confirmed.
+
+## Evidence status and confidence
+
+The screenshots and packet details document the original lab capture. The trace demonstrates a successful DHCPv4 lease exchange. It does not demonstrate a reproduced DHCP failure or prove the root cause of a hypothetical missing packet.
+
+## Privacy
+
+MAC addresses are blurred in screenshots. Review hostnames, client identifiers, and unrelated traffic before publishing new captures.
